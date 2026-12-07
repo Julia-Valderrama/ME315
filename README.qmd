@@ -1,0 +1,61 @@
+---
+title: "App de credenciamento docente — Trabalho final ME315"
+lang: pt-BR
+format: html
+editor: Danilo Antunes, Elisa G. Barbosa, Giulia M. Ribeiro, Julia M. Pinheiro, Julia V. Siqueira.
+  markdown: 
+    wrap: 72
+---
+
+App em R Shiny que lê o currículo Lattes de um docente (.txt ou .html) e calcula a pontuação de credenciamento do PPGE com base nas revistas do SCImago DE 2022 a 2025. As contas (percentil, p_i, escolha dos 4 artigos e soma) são feitas em SQL no SQLite.
+
+## Acesso ao site
+
+O acesso ao site é protegido. Para acessá-lo, é necessário inserir a senha: me315.
+
+## Pacotes
+
+Instale os pacotes:
+
+``` r
+install.packages(c("shiny", "shinythemes", "DBI", "RSQLite", "ggplot2"))
+```
+
+## Arquivos
+
+```         
+credenciamento/
+├── app.R                     telas e lógica do app
+├── criar_banco.R             gera o banco a partir dos CSVs do SCImago
+├── scimago_database.sqlite   banco com scimago_journals e totais_area
+├── R/
+│   ├── banco.R               consultas SQL
+│   ├── ler_lattes.R          leitura do currículo (.txt ou .html)
+│   ├── periodo.R             período de avaliação com as licenças
+│   ├── regras.R              números do case
+│   └── utils.R               funções pequenas
+├── www/uec.svg               logo da Unicamp
+└── dados/lattes_exemplo.txt  currículo de exemplo
+```
+
+## O banco
+
+`scimago_database.sqlite` é gerado pelo `criar_banco.R`: cada CSV vira uma tabela `temp_i`, tudo é juntado com `UNION ALL` em `scimago_journals` e os totais por ano e área vão para `totais_area`. Se gerar o banco de novo, é só colocar o arquivo novo na pasta do app.
+
+O app não altera essas tabelas, só cria três índices na primeira vez que roda para o cálculo ficar rápido. Para cada pessoa que abre o app, ele cria tabelas temporárias (`revistas_chave`, `candidatos`, `artigos_docente`, `resultado`) que somem quando o app fecha.
+
+## Como a nota é calculada
+
+1.  `ler_lattes()` separa os artigos do currículo e pega o ano e o nome da revista.
+2.  `encontrar_revistas()` acha cada revista no SCImago comparando os nomes sem acento, maiúscula e pontuação. Se não achar, aparece como "Periódico sem SJR".
+3.  `calcular_credenciamento_sql()` faz o resto em SQL:
+    - percentil = (total de revistas − revistas com SJR maior) / total, em cada área e ano;
+    - p_i = maior percentil da revista nas áreas e anos do período;
+    - entram os 4 artigos do período com maior p_i, desde que p_i ≥ 0,25;
+    - credenciado se a soma for pelo menos 1,25.
+
+Com o currículo de exemplo, 3 artigos pontuam e a soma dá 2,684 e o docente é credenciado.
+
+## Período de avaliação
+
+São os 4 anos antes da solicitação. Licença parental aumenta para 6 anos, licença médica soma os meses e PcD/cuidados contínuos vai até 5 anos. Se houver mais de uma situação, vale o maior período. Como a base só tem SJR de 2022 a 2025, o p_i é sempre calculado com esses anos.
